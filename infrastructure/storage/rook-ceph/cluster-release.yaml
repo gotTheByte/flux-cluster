@@ -1,0 +1,99 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: rook-ceph-cluster
+  namespace: rook-ceph
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: rook-ceph-cluster
+      version: v1.12.x
+      sourceRef:
+        kind: HelmRepository
+        name: rook-release
+        namespace: rook-ceph
+  dependsOn:
+    - name: rook-ceph-operator
+  install:
+    createNamespace: false
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    operatorNamespace: rook-ceph
+    monitoring:
+      enabled: true
+      createPrometheusRules: true
+    ingress:
+      dashboard:
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+        ingressClassName: nginx
+        host:
+          name: ceph.example.com
+          path: /
+        tls:
+          - hosts:
+              - ceph.example.com
+            secretName: rook-ceph-dashboard-tls
+    
+    cephClusterSpec:
+      dataDirHostPath: /var/lib/rook
+      mon:
+        count: 3
+        allowMultiplePerNode: false
+      mgr:
+        count: 1
+        allowMultiplePerNode: false
+      dashboard:
+        enabled: true
+        port: 8443
+        ssl: true
+      storage:
+        useAllNodes: true
+        useAllDevices: false
+        config:
+          osdsPerDevice: "1"
+        nodes:
+          # Update with your worker node names and their device paths
+          - name: "worker-node-1"
+            devices:
+              - name: "/dev/sdb"
+          - name: "worker-node-2"
+            devices:
+              - name: "/dev/sdb"
+          - name: "worker-node-3"
+            devices:
+              - name: "/dev/sdb"
+      resources:
+        mgr:
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+        mon:
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+        osd:
+          limits:
+            cpu: "1000m"
+            memory: "2Gi"
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+      priorityClassNames:
+        mon: system-node-critical
+        osd: system-node-critical
+        mgr: system-cluster-critical
